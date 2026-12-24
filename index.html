@@ -89,6 +89,20 @@ ul.plain { margin: 0; padding-left: 1.2em; }
 .chip { background: var(--accent-soft); color: var(--accent); border-radius: 999px; padding: 3px 12px; font-size: 13px; }
 .notice { font-size: 13px; padding: 10px 14px; border-radius: 10px; background: var(--axis-soft); color: var(--fg); }
 
+/* Compatibility and share */
+.compat { display: flex; flex-direction: column; gap: 10px; }
+.match { display: grid; grid-template-columns: 84px 1fr; gap: 14px; align-items: center; border: 1px solid var(--line); border-radius: 12px; padding: 12px; }
+.match.best { grid-template-columns: 112px 1fr; background: var(--accent-soft); border-color: transparent; }
+.match svg { width: 100%; height: auto; display: block; }
+.match-label { font-size: 12px; font-weight: 700; color: var(--accent); }
+.match-name { font-family: var(--display); font-weight: 800; font-size: 17px; line-height: 1.4; }
+.match.best .match-name { font-size: 20px; }
+.match p { font-size: 13px; line-height: 1.7; margin-top: 4px; }
+.share { display: flex; flex-direction: column; gap: 12px; align-items: center; }
+.share img { width: 100%; max-width: 260px; aspect-ratio: 4 / 5; border-radius: 12px; border: 1px solid var(--line); background: var(--line); }
+.share-actions { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; }
+.share .muted { text-align: center; }
+
 /* Admin */
 .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 12px; }
 .stat b { display: block; font-size: 26px; font-family: var(--display); font-variant-numeric: tabular-nums; }
@@ -403,6 +417,100 @@ function mascotSVG(code, size) {
   return `<svg viewBox="0 0 200 200" width="${size}" height="${size}" role="img" aria-label="${TYPES[code][0]}のイラスト" xmlns="http://www.w3.org/2000/svg"><defs><clipPath id="c${code}${size}"><circle cx="100" cy="100" r="96"/></clipPath></defs><g clip-path="url(#c${code}${size})">${p.join("")}</g></svg>`;
 }
 
+// ---- Compatibility ----
+// Lead/follow and watch/show fit when they differ; what attracts you and how intense you like it fit when they match.
+// Every rule is its own inverse, so if A's best match is B, B's best match is A.
+const OPPOSITE = { L: "F", F: "L", W: "S", S: "W", P: "R", R: "P", T: "I", I: "T" };
+const flip = (code, axes) => [...code].map((c, i) => (axes.includes(i) ? OPPOSITE[c] : c)).join("");
+const FIT_TEXT = {
+  L: "流れを作りたいあなたと、委ねたい相手。",
+  F: "委ねたいあなたと、流れを作りたい相手。",
+  W: "見ていたいあなたの視線が、見られて高まる相手に火をつけます。",
+  S: "見られて高まるあなたを、相手がじっくり味わってくれます。",
+  P: "声や肌ざわりなど、五感で感じるところも似ています。",
+  R: "関係や雰囲気を大切にするところも似ています。",
+  T: "甘くゆっくりした温度も同じなので、自然に息が合います。",
+  I: "強めの刺激や非日常が好きなところも同じで、盛り上がりやすい二人です。",
+};
+function compatibility(code) {
+  const [lf, ws, pr, ti] = code;
+  const surprise = pr === "P"
+    ? "あなたは五感、相手は関係や物語と、惹かれる入り口が違います。相手の好きな雰囲気づくりに乗ってみると、新しい楽しみ方が見つかりそうです。"
+    : "あなたは関係や物語、相手は五感と、惹かれる入り口が違います。相手の弱いところを聞いてみると、新しい楽しみ方が見つかりそうです。";
+  const role = lf === "L" ? "二人ともリードしたい側" : "二人とも委ねたい側";
+  const heat = ti === "T" ? "あなたは甘め、相手は刺激強め" : "あなたは刺激強め、相手は甘め";
+  return [
+    { kind: "best", label: "ベスト相性", code: flip(code, [0, 1]), text: FIT_TEXT[lf] + FIT_TEXT[ws] + FIT_TEXT[pr] + FIT_TEXT[ti] },
+    { kind: "surprise", label: "意外と合う", code: flip(code, [0, 1, 2]), text: surprise },
+    { kind: "clash", label: "すれ違いやすい", code: flip(code, [2, 3]), text: `${role}で、温度の好みも${heat}と分かれます。役割を交代したり、してほしいことを先に話したりすると近づけます。` },
+  ];
+}
+function renderCompat(box, code) {
+  for (const m of compatibility(code)) {
+    const row = document.createElement("div");
+    row.className = "match " + m.kind;
+    row.innerHTML = `<div>${mascotSVG(m.code, 112)}</div><div><div class="match-label"></div><div class="match-name"></div><p></p></div>`;
+    row.querySelector(".match-label").textContent = `${m.label} · ${m.code}`;
+    row.querySelector(".match-name").textContent = TYPES[m.code][0];
+    row.querySelector("p").textContent = m.text;
+    box.appendChild(row);
+  }
+}
+
+// ---- Share image: type name and illustration only, never scores or 刺さりポイント ----
+const SITE_URL = "https://seiheki-shindan.github.io/";
+async function shareImage(code) {
+  const W = 1080, H = 1350, name = TYPES[code][0];
+  const display = '"Shippori Mincho B1", "Hiragino Mincho ProN", "Yu Mincho", serif';
+  const body = '"Zen Kaku Gothic New", "Hiragino Sans", "Yu Gothic", sans-serif';
+  // Load the web fonts for exactly these characters; fall back to system fonts when offline.
+  try {
+    await Promise.race([
+      Promise.all([document.fonts.load(`800 84px ${display}`, name + "性癖タイプ診断"), document.fonts.load(`500 34px ${body}`, "わたしのタイプは")]),
+      new Promise((r) => setTimeout(r, 3000)),
+    ]);
+  } catch (e) {}
+  const img = new Image();
+  img.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(mascotSVG(code, 720));
+  await img.decode();
+  const cv = document.createElement("canvas");
+  cv.width = W; cv.height = H;
+  const c = cv.getContext("2d");
+  c.fillStyle = "#f6f2f4"; c.fillRect(0, 0, W, H);
+  c.textAlign = "center";
+  c.fillStyle = "#8c2f5b"; c.font = `800 48px ${display}`; c.fillText("性癖タイプ診断", W / 2, 130);
+  c.drawImage(img, (W - 720) / 2, 190, 720, 720);
+  c.fillStyle = "#74656f"; c.font = `500 34px ${body}`; c.fillText("わたしのタイプは", W / 2, 1000);
+  let size = 92;
+  do { c.font = `800 ${size}px ${display}`; size -= 4; } while (c.measureText(name).width > W - 140);
+  c.fillStyle = "#2a1f27"; c.fillText(name, W / 2, 1115);
+  c.fillStyle = "#74656f"; c.font = `500 32px ${body}`; c.fillText("seiheki-shindan.github.io", W / 2, 1265);
+  return new Promise((ok, ng) => cv.toBlob((b) => (b ? ok(b) : ng(new Error("no image"))), "image/png"));
+}
+async function renderShare(box, code) {
+  box.innerHTML = `<img alt=""><div class="share-actions"><button class="primary" data-act="share" hidden>シェアする</button><button class="ghost" data-act="save" disabled>画像を保存</button></div>
+    <p class="muted">画像に入るのはタイプ名とイラストだけです。点数や刺さりポイントは入りません。<br>保存できないときは、画像を長押ししてください。</p>`;
+  const img = box.querySelector("img"), shareBtn = box.querySelector('[data-act="share"]'), saveBtn = box.querySelector('[data-act="save"]');
+  img.alt = `${TYPES[code][0]}のシェア画像`;
+  let blob;
+  // Built up front: phones only open the share sheet when it is called directly from the tap.
+  try { blob = await shareImage(code); }
+  catch (e) { box.innerHTML = `<p class="muted">この端末ではシェア画像を作れませんでした。結果画面のスクリーンショットをお使いください。</p>`; return; }
+  const url = URL.createObjectURL(blob);
+  img.src = url;
+  saveBtn.disabled = false;
+  saveBtn.addEventListener("click", () => {
+    const a = document.createElement("a");
+    a.href = url; a.download = `seiheki-type-${code}.png`;
+    document.body.appendChild(a); a.click(); a.remove();
+  });
+  const data = { files: [new File([blob], `seiheki-type-${code}.png`, { type: "image/png" })], text: `わたしのタイプは「${TYPES[code][0]}」でした。\n性癖タイプ診断(18歳以上向け)\n${SITE_URL}` };
+  if (navigator.canShare && navigator.canShare(data)) {
+    shareBtn.hidden = false;
+    shareBtn.addEventListener("click", () => { navigator.share(data).catch(() => {}); });
+  }
+}
+
 const $ = (id) => document.getElementById(id);
 const answers = new Array(QUESTIONS.length).fill(null);
 
@@ -467,6 +575,9 @@ function renderResult(res, saveState) {
     <h3 style="font-size:17px">あなたの惹かれ方</h3><div class="desc" style="display:flex;flex-direction:column;gap:8px"></div>
     <h3 style="font-size:17px">あなたの刺さりポイント</h3><div class="points dist"></div>
     <h3 style="font-size:17px">このタイプに刺さりやすいキーワード</h3><div class="chips"></div>
+    <h3 style="font-size:17px">タイプの相性</h3><div class="compat"></div>
+    <p class="muted">相性は4つの軸の組み合わせから出した目安です。実際の二人の相性を決めるものではありません。</p>
+    <h3 style="font-size:17px">結果をシェア</h3><div class="share"></div>
     <p class="muted">惹かれ方は時期や相手によって変わります。結果をパートナーと話すきっかけにする人も多く、打ち明けた人の約7割が満足度が上がったと答えた調査もあります。何を試すときも、お互いの同意を大切にしてください。</p>
     <div class="save"></div>
     <div><button class="ghost" id="retake">もう一度診断する</button></div>`;
@@ -509,6 +620,8 @@ function renderResult(res, saveState) {
   });
   const chips = card.querySelector(".chips");
   keywords.forEach((k) => { const c = document.createElement("span"); c.className = "chip"; c.textContent = k; chips.appendChild(c); });
+  renderCompat(card.querySelector(".compat"), res.code);
+  renderShare(card.querySelector(".share"), res.code);
   const save = card.querySelector(".save");
   if (saveState) { const n = document.createElement("div"); n.className = "notice"; n.textContent = saveState; save.appendChild(n); }
   card.querySelector("#retake").addEventListener("click", () => {
