@@ -466,7 +466,7 @@ async function shareImage(code) {
   // Load the web fonts for exactly these characters; fall back to system fonts when offline.
   try {
     await Promise.race([
-      Promise.all([document.fonts.load(`800 84px ${display}`, name + "性癖タイプ診断"), document.fonts.load(`500 34px ${body}`, "わたしのタイプは")]),
+      Promise.all([document.fonts.load(`800 84px ${display}`, name + "性癖タイプ診断"), document.fonts.load(`500 34px ${body}`, "わたしのタイプはseiheki-shindan.github.io")]),
       new Promise((r) => setTimeout(r, 3000)),
     ]);
   } catch (e) {}
